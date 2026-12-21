@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import Icon from './Icons';
 import { hapticSuccess } from '../utils/haptics';
 
@@ -78,9 +79,12 @@ export default function AccountCard({ onToast }) {
           <button className="btn btn-secondary" disabled={busy} onClick={() => connect('google')}>
             {busy ? 'Conectando…' : 'Continuar con Google'}
           </button>
-          <button className="btn btn-secondary" disabled={busy} onClick={() => connect('apple')}>
-            {busy ? 'Conectando…' : 'Continuar con Apple'}
-          </button>
+          {/* Apple solo en iPhone: en Android y web no está configurado. */}
+          {Capacitor.getPlatform() === 'ios' && (
+            <button className="btn btn-secondary" disabled={busy} onClick={() => connect('apple')}>
+              {busy ? 'Conectando…' : 'Continuar con Apple'}
+            </button>
+          )}
         </div>
       )}
     </div>

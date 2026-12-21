@@ -7,8 +7,8 @@ import QrPanel from './QrPanel';
 import FlyerModal from './FlyerModal';
 import PetFormModal from './PetFormModal';
 import Icon from './Icons';
-import { SUPPORT_EMAIL } from '../config/constants';
-import { alertRadius, neighborsAlerted, formatDistance, formatElapsed, formatClock } from '../utils/geo';
+import { SUPPORT_EMAIL, PLUS_ENABLED } from '../config/constants';
+import { alertRadius, alertStatusText, formatDistance, formatElapsed, formatClock } from '../utils/geo';
 
 export default function PetDetail({
   pet,
@@ -110,11 +110,8 @@ export default function PetDetail({
                 <Icon name="zone" size={22} />
               </span>
               <div>
-                <strong>Radio de alerta: {formatDistance(radius)}</strong>
-                <span>
-                  ~{neighborsAlerted(radius)} vecinos alertados · se expande solo mientras no
-                  aparezca
-                </span>
+                <strong>Zona de búsqueda estimada: {formatDistance(radius)}</strong>
+                <span>{alertStatusText(pet)}</span>
               </div>
             </div>
 
@@ -212,7 +209,7 @@ export default function PetDetail({
           <section className="care">
             <h3>
               Cuidados
-              <span className="status-chip st-seen">Plus</span>
+              {PLUS_ENABLED && <span className="status-chip st-seen">Plus</span>}
             </h3>
             <div className="care-grid">
               <button

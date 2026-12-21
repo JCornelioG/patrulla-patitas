@@ -35,13 +35,18 @@ Este documento cubre lo que solo tú puedes hacer (cuentas y claves). Los pasos 
 3. **Importante si es cuenta personal nueva**: Google exige que la app pase una **prueba cerrada con al menos 12 testers durante 14 días continuos** antes de poder publicar en producción. Planifícalo: recluta 12+ amigos/familiares con Android desde el inicio.
 4. Crea la app: nombre **Patrulla Patitas**, idioma español (Latinoamérica), tipo App, gratis.
 
-## Paso 3 — Suscripción Patitas Plus en Play (~30 min)
+## Paso 3 — Suscripción Patitas Plus en Play (~1 h + pruebas)
 
+> La app ya NO simula compras en producción (Fase 13). Mientras no pegues la key `goog_`, el paywall de la build de Play dice "La suscripción aún no está disponible" y no cobra ni regala nada. Para vender de verdad tienes que completar todo este paso.
+
+0. **Requisitos previos**: (a) en Play Console → Configuración → **Perfil de pagos**, crea/vincula tu perfil de comerciante (sin él no se pueden crear productos pagados); (b) sube a la prueba interna un AAB que ya incluya RevenueCat (cualquier build de este repo lo incluye: agrega el permiso de Billing). Google no deja crear suscripciones hasta que exista un AAB con Billing.
 1. Play Console → tu app → **Productos → Suscripciones** → crea la suscripción `pp_plus` con dos **base plans**: `monthly` (S/ 9.90) y `yearly` (S/ 79.90). Igual que Apple, Google convierte el precio a la moneda de cada país automáticamente (y puedes ajustar por país).
 2. En **RevenueCat** (mismo proyecto del paso iOS): agrega la app **Play Store** con el package `com.patrullapatitas.app`. Te pedirá una **cuenta de servicio de Google Cloud** con acceso a la API de Play (RevenueCat tiene guía paso a paso en su consola; es un JSON que subes una vez).
 3. Vincula los productos de Play al entitlement `plus` (el mismo) y agrégalos a la Offering default.
 4. Copia la API key pública Android (`goog_...`) → pégala en `src/config/revenuecat.js`. El paywall detecta la plataforma solo.
 5. Comisión de Google: 15 % en el primer US$ 1M/año (automático, no hay que inscribirse como con Apple).
+6. **Probar el cobro sin pagar**: Play Console → Configuración → **Pruebas de licencia** → agrega tu correo y el de tus testers. Instala la build de prueba interna/cerrada, compra Plus (Google muestra "Pedido de prueba", no cobra) y verifica: se desbloquea la cartilla, "Restaurar compras" funciona tras reinstalar, y en RevenueCat → Customers aparece la compra. En pruebas, la suscripción mensual se renueva cada 5 minutos.
+7. Haz un build nuevo en Codemagic después de pegar la key (la key va compilada en la app).
 
 ## Paso 4 — Codemagic: compilar y subir (~20 min)
 
@@ -79,11 +84,14 @@ Este documento cubre lo que solo tú puedes hacer (cuentas y claves). Los pasos 
      >
      > Hecho con 💛 para las mascotas del Perú.
 4. **Data Safety** (Play Console → App content → Data safety) — declara exactamente:
-   - **Ubicación → Aproximada**: recolectada, NO compartida, con fines de "Funcionalidad de la app". Efímera: no. Requerida: sí.
+   - **Ubicación → Precisa** (y también Aproximada): recolectada, NO compartida, fines "Funcionalidad de la app". Opcional (el usuario puede negar el permiso). ⚠️ Antes esta guía decía solo "Aproximada", pero Google define aproximada como un área de 3 km² o más; la app pide `ACCESS_FINE_LOCATION` y guarda zonas redondeadas a ~100 m, así que cuenta como **precisa**.
    - **Fotos**: recolectadas (fotos de mascotas), no compartidas, funcionalidad.
-   - **Información personal → Nombre y teléfono**: opcionales, ingresados por el usuario, visibles en sus propias alertas, funcionalidad.
-   - **Historial de compras**: recolectado (suscripción), funcionalidad.
-   - Datos cifrados en tránsito: sí. Se pueden solicitar borrados: sí (correo de soporte).
+   - **Información personal → Nombre y teléfono**: opcionales, ingresados por el usuario, visibles para otros solo mientras su mascota tiene una alerta activa, funcionalidad.
+   - **Información personal → Correo electrónico**: opcional, solo si el usuario vincula su cuenta de Google/Apple; fines "Administración de la cuenta".
+   - **ID de la app, el dispositivo u otros → ID de usuario y del dispositivo**: identificador anónimo de Firebase/RevenueCat y token de notificaciones (FCM); funcionalidad y administración de la cuenta.
+   - **Información financiera → Historial de compras**: recolectado (suscripción), funcionalidad.
+   - Datos cifrados en tránsito: sí. Los usuarios pueden pedir que se borren sus datos: sí.
+   - **URL de eliminación de cuenta** (App content → Eliminación de datos/cuenta): `https://patrulla-patitas.web.app/eliminar-cuenta.html`. Dentro de la app: Mis mascotas → Eliminar mi cuenta.
 5. **Clasificación de contenido** (cuestionario IARC): app utilitaria, sin violencia/apuestas → apto para todos.
 6. **Política de privacidad**: la misma URL pública del paso iOS.
 7. Declaraciones restantes: sin anuncios; público objetivo 13+; no es app de noticias ni COVID.

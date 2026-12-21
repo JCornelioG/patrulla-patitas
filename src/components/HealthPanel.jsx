@@ -5,6 +5,7 @@ import Icon from './Icons';
 import { getHealth, saveHealth, RECORD_TYPES, REPEAT_OPTIONS } from '../services/health';
 import { scheduleReminder, cancelReminder } from '../services/notifications';
 import { formatDate } from '../utils/geo';
+import { PLUS_ENABLED } from '../config/constants';
 
 const TABS = [
   { id: 'registros', label: 'Registros', icon: 'clipboard' },
@@ -56,7 +57,7 @@ export default function HealthPanel({ pet, initialTab = 'registros', onClose }) 
         </button>
         <span className="detail-title">
           Cartilla de {pet.name}
-          <span className="status-chip st-seen">Plus</span>
+          {PLUS_ENABLED && <span className="status-chip st-seen">Plus</span>}
         </span>
       </div>
 

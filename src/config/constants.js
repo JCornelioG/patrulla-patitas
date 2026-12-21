@@ -13,3 +13,11 @@ export const SUPPORT_EMAIL = 'patitaspatrulla736@gmail.com';
 // Límite de mascotas del plan gratuito (Patitas Plus: ilimitadas).
 // El rescate (alertas, mapa, avistamientos) NUNCA se limita.
 export const FREE_PET_LIMIT = 2;
+
+// Interruptor de la suscripción Patitas Plus.
+// true: Plus se vende con pagos reales (Google Play Billing / StoreKit vía
+// RevenueCat). Sin key de RevenueCat en producción, el paywall informa que
+// no está disponible y NUNCA simula una compra.
+// false: sin paywall; todas las funciones quedan disponibles para todos
+// (interruptor de emergencia si hubiera un problema con los pagos).
+export const PLUS_ENABLED = true;

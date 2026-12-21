@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import Icon from './Icons';
 import { getPlans, purchase, restorePurchases, subscriptionMode } from '../services/subscription';
 
@@ -10,51 +11,55 @@ const FEATURES = [
   ['paw', 'Mascotas ilimitadas', 'el plan gratis incluye 2'],
 ];
 
-// URL estándar del EULA de Apple para apps con suscripción.
-const EULA_URL = 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/';
+// Términos: en iOS el EULA estándar de Apple (exigido para suscripciones);
+// en Android y web, los términos propios de la app.
+const IS_IOS = Capacitor.getPlatform() === 'ios';
+const TERMS_URL = IS_IOS
+  ? 'https://www.apple.com/legal/internet-services/itunes/dev/stdeula/'
+  : '/terminos.html';
+const STORE_LEGAL = IS_IOS
+  ? 'Suscripción con renovación automática. El cobro se hace a tu cuenta de Apple y puedes cancelarla cuando quieras desde Ajustes → tu nombre → Suscripciones, al menos 24 horas antes de la renovación.'
+  : 'Suscripción con renovación automática. El cobro se hace a tu cuenta de Google Play y puedes cancelarla cuando quieras desde Google Play → Pagos y suscripciones → Suscripciones.';
 
 export default function PaywallModal({ onClose, onPurchased }) {
   const [plans, setPlans] = useState([]);
   const [selected, setSelected] = useState(null);
   const [busy, setBusy] = useState(false);
-  const testMode = subscriptionMode() === 'test';
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState(null);
+  const mode = subscriptionMode();
+  const testMode = mode === 'test';
+  const canBuy = mode === 'revenuecat' || testMode;
 
   useEffect(() => {
     getPlans().then((ps) => {
       setPlans(ps);
       setSelected(ps.find((p) => p.tag)?.id ?? ps[0]?.id ?? null);
+      setLoading(false);
     });
   }, []);
 
-  async function buy() {
-    if (busy || !selected) return;
+  async function handle(action) {
+    if (busy) return;
     setBusy(true);
+    setMessage(null);
     try {
-      const ok = await purchase(plans.find((p) => p.id === selected));
-      if (ok) {
+      const result = await action();
+      if (result.ok) {
         onPurchased();
         onClose();
+        return;
       }
+      if (!result.cancelled && result.message) setMessage(result.message);
     } catch (err) {
-      console.warn('Compra no completada:', err);
+      console.warn('Operación de suscripción no completada:', err);
+      setMessage('No se pudo completar. Intenta de nuevo.');
     }
     setBusy(false);
   }
 
-  async function doRestore() {
-    if (busy) return;
-    setBusy(true);
-    try {
-      const ok = await restorePurchases();
-      if (ok) {
-        onPurchased();
-        onClose();
-      }
-    } catch (err) {
-      console.warn('No se pudo restaurar:', err);
-    }
-    setBusy(false);
-  }
+  const buy = () => selected && handle(() => purchase(plans.find((p) => p.id === selected)));
+  const doRestore = () => handle(() => restorePurchases());
 
   return (
     <div className="overlay" onClick={onClose}>
@@ -66,7 +71,17 @@ export default function PaywallModal({ onClose, onPurchased }) {
           <strong> es y será siempre gratis para todos</strong>.
         </p>
 
-        {testMode && <p className="test-chip">Modo de prueba: la compra se simula en este dispositivo</p>}
+        {testMode && <p className="test-chip">Modo de prueba (solo desarrollo): la compra se simula</p>}
+        {!canBuy && (
+          <p className="test-chip">
+            {Capacitor.isNativePlatform()
+              ? 'La suscripción aún no está disponible en esta versión.'
+              : 'Patitas Plus se contrata desde la app de Android o iPhone.'}
+          </p>
+        )}
+        {canBuy && !loading && plans.length === 0 && (
+          <p className="test-chip">No pudimos cargar los planes de la tienda. Revisa tu conexión e intenta de nuevo.</p>
+        )}
 
         <ul className="paywall-features">
           {FEATURES.map(([icon, title, sub]) => (
@@ -97,27 +112,39 @@ export default function PaywallModal({ onClose, onPurchased }) {
           ))}
         </div>
 
-        <button className="btn btn-primary btn-big" onClick={buy} disabled={busy || !selected}>
-          {busy ? 'Procesando…' : 'Continuar'}
-        </button>
+        {message && (
+          <p className="paywall-legal" role="alert">
+            {message}
+          </p>
+        )}
+
+        {canBuy && plans.length > 0 && (
+          <button className="btn btn-primary btn-big" onClick={buy} disabled={busy || !selected}>
+            {busy ? 'Procesando…' : 'Suscribirme'}
+          </button>
+        )}
         <button className="btn btn-ghost btn-big" onClick={onClose} disabled={busy}>
           Ahora no
         </button>
 
         <p className="paywall-legal">
-          Suscripción auto-renovable, se cobra a tu cuenta de la tienda y se cancela desde Ajustes.
+          {STORE_LEGAL}
           <br />
-          <a href={EULA_URL} target="_blank" rel="noreferrer">
+          <a href={TERMS_URL} target="_blank" rel="noreferrer">
             Términos de uso
           </a>
           {' · '}
           <a href="/privacidad.html" target="_blank" rel="noreferrer">
             Privacidad
           </a>
-          {' · '}
-          <button type="button" className="link-btn" onClick={doRestore} disabled={busy}>
-            Restaurar compras
-          </button>
+          {canBuy && (
+            <>
+              {' · '}
+              <button type="button" className="link-btn" onClick={doRestore} disabled={busy}>
+                Restaurar compras
+              </button>
+            </>
+          )}
         </p>
       </div>
     </div>

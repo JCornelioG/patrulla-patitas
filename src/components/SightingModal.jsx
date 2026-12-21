@@ -15,6 +15,7 @@ export default function SightingModal({ pet, onCancel, onConfirm }) {
         </p>
         <textarea
           rows={3}
+          maxLength={280}
           autoFocus
           aria-label="Nota del avistamiento"
           placeholder="Nota opcional: ¿hacia dónde iba? ¿cómo estaba?"

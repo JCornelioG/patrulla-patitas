@@ -2,8 +2,9 @@ import { useState } from 'react';
 import PetAvatar from './PetAvatar';
 import PetFormModal from './PetFormModal';
 import AccountCard from './AccountCard';
+import DeleteAccountModal from './DeleteAccountModal';
 import Icon from './Icons';
-import { FREE_PET_LIMIT } from '../config/constants';
+import { FREE_PET_LIMIT, PLUS_ENABLED } from '../config/constants';
 import { formatElapsed } from '../utils/geo';
 
 // Mis mascotas: primero el valor de registrar (estado vacío con ilustración
@@ -19,8 +20,10 @@ export default function MyPets({
   onAddPet,
   onOpenPaywall,
   onToast,
+  onDeleteAccount,
 }) {
   const [adding, setAdding] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
   const own = pets.filter((p) => p.own);
   const atLimit = !isPlus && own.length >= FREE_PET_LIMIT;
 
@@ -129,7 +132,7 @@ export default function MyPets({
       {canLink && own.length > 0 && <AccountCard onToast={onToast} />}
 
       {/* Secundario: Patitas Plus, sin competir con la acción principal */}
-      {isPlus ? (
+      {!PLUS_ENABLED ? null : isPlus ? (
         <div className="account-row">
           <span className="icon-chip" style={{ background: 'var(--color-success-soft)', color: 'var(--color-success-text)' }}>
             <Icon name="sparkle" size={20} />
@@ -156,7 +159,30 @@ export default function MyPets({
         <a href="/privacidad.html" target="_blank" rel="noreferrer">
           Política de privacidad
         </a>
+        {' · '}
+        <a href="/terminos.html" target="_blank" rel="noreferrer">
+          Términos de uso
+        </a>
+        {canLink && (
+          <>
+            {' · '}
+            <button type="button" className="link-btn" onClick={() => setConfirmDeleteAccount(true)}>
+              Eliminar mi cuenta
+            </button>
+          </>
+        )}
       </p>
+
+      {confirmDeleteAccount && (
+        <DeleteAccountModal
+          onCancel={() => setConfirmDeleteAccount(false)}
+          onConfirm={async () => {
+            const ok = await onDeleteAccount();
+            if (ok) setConfirmDeleteAccount(false);
+            return ok;
+          }}
+        />
+      )}
 
       {adding && (
         <PetFormModal

@@ -11,7 +11,37 @@ el razonamiento detrás, que es lo que no se deduce leyendo solo el código.
 
 ## Línea de tiempo
 
-### Fase 12 — Gestión del perfil de mascotas antes de la prueba cerrada
+### Fase 13 — Auditoría previa al lanzamiento (diciembre de 2026)
+- **Pagos reales, sin simulación en producción.** El "modo prueba" de Patitas Plus
+  solo existe en desarrollo (`npm run dev`). En producción, sin key de RevenueCat,
+  el paywall informa que no está disponible. Se corrigieron dos bugs que hacían que,
+  incluso con la key pegada, la app mostrara precios de prueba y simulara la compra
+  (`getOfferings()` y el listener de `CustomerInfo` se desestructuraban mal). La
+  suscripción se asocia al uid de Firebase. `PLUS_ENABLED` en `constants.js` queda
+  como interruptor de emergencia.
+- **Contador honesto.** Se eliminó la cifra inventada de "vecinos alertados". La
+  Cloud Function escribe en la mascota cuántos dispositivos notificó (`alertedCount`).
+  El círculo del mapa se presenta como "zona de búsqueda estimada".
+- **Anti-spam de alertas.** Una notificación por mascota cada 6 h y máximo 3 por
+  dueño cada 24 h (`rateLimits/{uid}`, solo Admin SDK). La alerta igual se ve en el mapa.
+- **Eliminación de cuenta** (Google Play y App Store 5.1.1(v)): botón en Mis mascotas +
+  Cloud Function callable `eliminarCuenta` + página pública `eliminar-cuenta.html`.
+- **Reglas de Firestore endurecidas** (probadas con el emulador, 30 casos): solo las
+  alertas activas son públicas (antes cualquiera podía descargar nombre y teléfono de
+  todos los dueños); los avistamientos de terceros se validan campo por campo y no se
+  pueden borrar ni alterar los existentes; el dueño no puede cambiar `ownerId` ni el
+  control anti-spam; un dispositivo solo borra su propio registro.
+- **Zona de notificaciones correcta.** El push se registraba antes de que respondiera
+  el GPS y muchos teléfonos quedaban en la ubicación por defecto (Miraflores). Ahora
+  se espera al GPS; sin GPS se registra sin zona y no se publica ninguna alerta con
+  la ubicación por defecto ("Reintentar ubicación").
+- "Continuar con Apple" solo se muestra en iPhone. Términos de uso propios
+  (`terminos.html`). Data Safety corregido a ubicación **precisa** (definición de Google:
+  aproximada es un área ≥ 3 km²).
+- Dependencias: Capacitor 8.7.1 (corrige GHSA-rvm3-566m-v7fv), Firebase 12.19,
+  functions sin vulnerabilidades conocidas.
+
+ — Gestión del perfil de mascotas antes de la prueba cerrada
 - El dueño puede editar todos los datos de su mascota desde el perfil, incluida
   la fotografía: conservarla, reemplazarla o retirarla.
 - El dueño puede eliminar una mascota mediante un diálogo de confirmación. Si

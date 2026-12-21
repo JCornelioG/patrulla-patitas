@@ -8,6 +8,7 @@
 //  amplia; a volumen bajo el costo real es ~0.)
 
 const { onDocumentWritten } = require('firebase-functions/v2/firestore');
+const { onCall, HttpsError } = require('firebase-functions/v2/https');
 const { logger } = require('firebase-functions');
 const admin = require('firebase-admin');
 
@@ -15,6 +16,28 @@ admin.initializeApp();
 
 // Debe coincidir con MAX_ALERT_RADIUS_M en src/config/constants.js.
 const MAX_ALERT_RADIUS_M = 2500;
+
+// Límite anti-spam de alertas a vecinos. Sin esto, cualquiera podía marcar
+// una mascota como perdida/encontrada en bucle y mandar una push a todo el
+// barrio cada vez. La alerta igual queda visible en el mapa; solo se omite
+// la notificación.
+const PET_ALERT_COOLDOWN_MS = 6 * 3600 * 1000; // 1 aviso por mascota cada 6 h
+const OWNER_ALERTS_PER_DAY = 3; // máx. avisos por dueño en 24 h
+const DAY_MS = 24 * 3600 * 1000;
+
+// Reserva un aviso para el dueño si no superó el límite diario. Usa una
+// transacción sobre rateLimits/{uid} (colección solo para el Admin SDK:
+// las reglas no la exponen al cliente).
+async function reserveOwnerAlert(db, ownerId, now) {
+  const ref = db.doc(`rateLimits/${ownerId}`);
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const recent = (snap.exists ? snap.data().alerts ?? [] : []).filter((t) => now - t < DAY_MS);
+    if (recent.length >= OWNER_ALERTS_PER_DAY) return false;
+    tx.set(ref, { alerts: [...recent, now] });
+    return true;
+  });
+}
 
 function distanceM(a, b) {
   const R = 6371000;
@@ -62,6 +85,19 @@ exports.notificarCambios = onDocumentWritten('pets/{petId}', async (event) => {
 
   // ── Caso 1: nueva alerta de mascota perdida ──
   if (after.status === 'lost' && before?.status !== 'lost' && after.lastKnown) {
+    const petRef = event.data.after.ref;
+    const now = Date.now();
+    const lastSent = before?.alertSentAt ?? 0;
+    const allowed =
+      now - lastSent >= PET_ALERT_COOLDOWN_MS && (await reserveOwnerAlert(db, after.ownerId, now));
+    if (!allowed) {
+      logger.info(`Alerta de ${after.name}: aviso omitido por el límite anti-spam`);
+      await petRef.update({ alertedCount: 0, alertThrottled: true });
+      return;
+    }
+
+    // FUTURO: con muchos usuarios, guardar un geohash en devices y consultar
+    // solo las celdas cercanas en vez de leer toda la colección.
     const devices = await db.collection('devices').get();
     const tokens = [];
     devices.forEach((doc) => {
@@ -78,6 +114,10 @@ exports.notificarCambios = onDocumentWritten('pets/{petId}', async (event) => {
       title: `🚨 Mascota perdida cerca de ti`,
       body: `${after.name} (${after.species ?? 'mascota'}) se perdió en tu zona. ¡Tu ayuda puede encontrarl${after.pronoun ?? 'o'}!`,
     });
+    // Resultado real del aviso, para que la app muestre cuántos vecinos se
+    // notificaron (antes mostraba una cifra estimada). Esta escritura vuelve
+    // a disparar el trigger, pero ya no cumple ninguno de los dos casos.
+    await petRef.update({ alertedCount: tokens.length, alertThrottled: false, alertSentAt: now });
     // FUTURO: reenviar el aviso a veterinarias asociadas de la zona.
   }
 
@@ -97,4 +137,37 @@ exports.notificarCambios = onDocumentWritten('pets/{petId}', async (event) => {
 
   // FUTURO: cuando status pasa a "found", otorgar insignias de reputación
   // a los vecinos que reportaron avistamientos en este episodio.
+});
+
+// ── Eliminación de cuenta (requisito de Google Play y App Store) ──
+// La llama la app desde "Mis mascotas → Eliminar mi cuenta". Con el Admin
+// SDK borra todo lo asociado al uid: mascotas (con sus alertas y
+// avistamientos), fotos, tokens de push, límites y la identidad de Auth
+// (incluida la vinculación con Google/Apple).
+exports.eliminarCuenta = onCall(async (request) => {
+  const uid = request.auth?.uid;
+  if (!uid) throw new HttpsError('unauthenticated', 'Debes iniciar sesión.');
+
+  const db = admin.firestore();
+  const [pets, devices] = await Promise.all([
+    db.collection('pets').where('ownerId', '==', uid).get(),
+    db.collection('devices').where('uid', '==', uid).get(),
+  ]);
+
+  const writer = db.bulkWriter();
+  pets.docs.forEach((d) => writer.delete(d.ref));
+  devices.docs.forEach((d) => writer.delete(d.ref));
+  writer.delete(db.doc(`rateLimits/${uid}`));
+  await writer.close();
+
+  await admin.storage().bucket().deleteFiles({ prefix: `pets/${uid}/` });
+
+  try {
+    await admin.auth().deleteUser(uid);
+  } catch (err) {
+    if (err?.code !== 'auth/user-not-found') throw err;
+  }
+
+  logger.info(`Cuenta eliminada: ${pets.size} mascota(s), ${devices.size} dispositivo(s)`);
+  return { ok: true };
 });

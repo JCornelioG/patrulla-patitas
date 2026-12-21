@@ -1,4 +1,4 @@
-import { signInAnonymously, onAuthStateChanged } from 'firebase/auth';
+import { signInAnonymously, onAuthStateChanged, signOut } from 'firebase/auth';
 import {
   getFirestore,
   collection,
@@ -136,6 +136,9 @@ export function createFirebaseStore() {
         foundAt: null,
         lastKnown: zone,
         sightings: [],
+        // La Cloud Function completa estos campos con el resultado real del aviso.
+        alertedCount: null,
+        alertThrottled: false,
       });
     },
 
@@ -174,11 +177,22 @@ export function createFirebaseStore() {
     async saveDeviceToken(token, location, platform) {
       await setDoc(doc(db, 'devices', token), {
         uid,
-        lat: location.lat,
-        lng: location.lng,
+        ...(location ? { lat: location.lat, lng: location.lng } : {}),
         platform,
         updatedAt: Date.now(),
       });
+    },
+
+    // Elimina la cuenta en el servidor (Cloud Function eliminarCuenta, con
+    // Admin SDK): mascotas, fotos, dispositivos e identidad de Auth.
+    async deleteAccount() {
+      const { getFunctions, httpsCallable } = await import('firebase/functions');
+      await httpsCallable(getFunctions(app), 'eliminarCuenta')();
+      try {
+        await signOut(auth);
+      } catch {
+        /* el usuario ya no existe en el servidor; basta con recargar */
+      }
     },
   };
 }

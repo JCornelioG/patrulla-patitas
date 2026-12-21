@@ -13,8 +13,10 @@ export async function initPush(store, location) {
     const perm = await FirebaseMessaging.requestPermissions();
     if (perm.receive !== 'granted') return;
     const { token } = await FirebaseMessaging.getToken();
-    // Privacidad: guardamos la zona aproximada (~100 m), nunca el punto exacto.
-    const zone = approx(location.lat, location.lng);
+    // Privacidad: guardamos la zona redondeada (~100 m), nunca el punto exacto.
+    // Sin GPS (location null) se registra sin zona: no recibe alertas de
+    // vecinos, pero sí los avistamientos de sus propias mascotas.
+    const zone = location ? approx(location.lat, location.lng) : null;
     await store.saveDeviceToken(token, zone, Capacitor.getPlatform());
   } catch (err) {
     // La app funciona igual sin push; solo lo registramos para diagnóstico.

@@ -46,16 +46,30 @@ export function formatDate(ts) {
   return new Date(ts).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
-// El radio de alerta arranca chico (vecinos inmediatos) y se expande solo
-// mientras la mascota siga perdida: 300 m + 40 m por minuto, tope 2,5 km.
+// Zona de búsqueda ESTIMADA que se dibuja en el mapa: arranca chica y crece
+// mientras la mascota siga perdida (300 m + 40 m por minuto, tope 2,5 km).
+// Es solo visual: la notificación push se envía una vez, al activar la
+// alerta, a los dispositivos dentro de MAX_ALERT_RADIUS_M.
 export function alertRadius(elapsedMs) {
   const minutes = Math.max(0, elapsedMs) / 60000;
   return Math.min(2500, Math.round(300 + minutes * 40));
 }
 
-// Estimación simulada de vecinos que recibieron la alerta según el área
-// cubierta (densidad ficticia de ~55 usuarios activos por km²).
-export function neighborsAlerted(radiusM) {
-  const km2 = Math.PI * (radiusM / 1000) ** 2;
-  return Math.max(6, Math.round(km2 * 55));
+// Texto honesto del estado de la alerta. La Cloud Function notificarCambios
+// escribe en la mascota cuántos dispositivos notificó (alertedCount) y si
+// el aviso se omitió por el límite anti-spam (alertThrottled). Nunca se
+// muestra un número estimado o inventado.
+export function alertStatusText(pet) {
+  if (pet.alertThrottled) {
+    return 'La alerta está visible en el mapa. Ya avisamos a los vecinos hace poco, así que no reenviamos la notificación.';
+  }
+  if (typeof pet.alertedCount !== 'number') {
+    return 'Avisando a los vecinos cercanos…';
+  }
+  if (pet.alertedCount === 0) {
+    return 'Aún no hay vecinos con la app en esta zona. Comparte el flyer para llegar a más personas.';
+  }
+  return pet.alertedCount === 1
+    ? '1 vecino notificado por la app.'
+    : `${pet.alertedCount} vecinos notificados por la app.`;
 }

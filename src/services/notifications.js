@@ -47,3 +47,17 @@ export async function cancelReminder(reminderId) {
     console.warn('No se pudo cancelar la notificación:', err);
   }
 }
+
+// Al eliminar la cuenta: cancela todos los recordatorios programados.
+export async function cancelAllReminders() {
+  if (!Capacitor.isNativePlatform()) return;
+  try {
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    const { notifications } = await LocalNotifications.getPending();
+    if (notifications.length > 0) {
+      await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+    }
+  } catch (err) {
+    console.warn('No se pudieron cancelar los recordatorios:', err);
+  }
+}

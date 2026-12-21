@@ -82,7 +82,15 @@ export function createLocalStore() {
     async deletePhoto() {},
 
     async markLost(id, zone) {
-      update(id, { status: 'lost', lostAt: Date.now(), foundAt: null, lastKnown: zone, sightings: [] });
+      update(id, {
+        status: 'lost',
+        lostAt: Date.now(),
+        foundAt: null,
+        lastKnown: zone,
+        sightings: [],
+        alertedCount: null,
+        alertThrottled: false,
+      });
     },
 
     async markFound(id) {
@@ -108,5 +116,15 @@ export function createLocalStore() {
     },
 
     async saveDeviceToken() {},
+
+    async deleteAccount() {
+      pets = [];
+      try {
+        localStorage.removeItem(KEY);
+      } catch {
+        /* nada que limpiar */
+      }
+      emit();
+    },
   };
 }

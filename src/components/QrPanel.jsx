@@ -3,6 +3,7 @@ import PetAvatar from './PetAvatar';
 import Icon from './Icons';
 import { qrDataUrl, petVCard } from '../utils/qr';
 import { saveOrShareImage } from '../utils/share';
+import { PLUS_ENABLED } from '../config/constants';
 
 // Chapita QR (Patitas Plus): un QR con el contacto del dueño en formato
 // vCard. Quien lo escanee con la cámara del celular ve el contacto al
@@ -52,7 +53,7 @@ export default function QrPanel({ pet, onClose }) {
         </button>
         <span className="detail-title">
           Chapita QR
-          <span className="status-chip st-seen">Plus</span>
+          {PLUS_ENABLED && <span className="status-chip st-seen">Plus</span>}
         </span>
       </div>
 

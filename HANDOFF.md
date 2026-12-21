@@ -133,12 +133,28 @@ se hacen en la nube con Codemagic (no requieren Mac).
   de Google Play; `google-services.json` ya contiene los clientes OAuth Android
   y web. Falta comprobarlo en el próximo AAB de prueba interna.
 
+**Fase 13 (rama `lanzamiento-v1`) — pasos para dejarla en producción ⚠️**
+Los cambios de servidor NO se aplican solos. Después de fusionar la rama:
+```bash
+npm install
+cd functions && npm install && cd ..
+firebase deploy --only firestore:rules,functions,hosting
+```
+- `functions`: publica `eliminarCuenta` y el contador/anti-spam de `notificarCambios`.
+- `firestore:rules`: cierra la lectura pública de mascotas "en casa".
+- `hosting`: publica `terminos.html` y `eliminar-cuenta.html` (URL que pide Play).
+Despliega las reglas y las functions **antes** de publicar el AAB nuevo.
+
 **Pendiente ⏳ (solo trámites del dueño)**
 1. Verificación de identidad de Google Play (~2 días).
 2. Crear la app en Play Console → subir el AAB → prueba interna → **prueba cerrada
    con 12+ testers durante 14 días** → producción.
-3. RevenueCat: crear cuenta, crear productos `pp_plus` (mensual/anual), vincular
-   entitlement `plus`, pegar keys `appl_`/`goog_` en `src/config/revenuecat.js`.
+3. **Pagos reales (requisito para lanzar con Plus):** perfil de pagos en Play Console,
+   subir un AAB a prueba interna, crear la suscripción `pp_plus` (mensual/anual),
+   RevenueCat (app Play + cuenta de servicio + entitlement `plus` + offering default),
+   pegar la key `goog_` en `src/config/revenuecat.js`, nuevo build y probar con
+   "pruebas de licencia". Detalle en PLAYSTORE.md, paso 3. Sin la key, el paywall
+   dice "no disponible" (nunca simula compras en producción).
 4. iOS: cuenta Apple Developer + clave APNs (subir a Firebase) → build en Codemagic
    → TestFlight → revisión.
 

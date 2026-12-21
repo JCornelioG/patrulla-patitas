@@ -7,6 +7,7 @@ import { useEffect, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { createStore } from './services';
 import { initPush } from './services/push';
+import { cancelAllReminders } from './services/notifications';
 import { getProfile } from './services/profile';
 import { initSubscription } from './services/subscription';
 import { usePlus } from './hooks/usePlus';
@@ -45,7 +46,14 @@ export default function App() {
       return false;
     }
   });
-  const { location: userLocation, accuracy: userAccuracy } = useUserLocation();
+  const {
+    location: userLocation,
+    accuracy: userAccuracy,
+    isReal: hasRealLocation,
+    settled: locationSettled,
+    locating,
+    refresh: refreshLocation,
+  } = useUserLocation();
   const isPlus = usePlus();
 
   function finishOnboarding() {
@@ -67,6 +75,8 @@ export default function App() {
       if (!alive) return;
       setUid(s.uid);
       setStore(s);
+      // Patitas Plus (RevenueCat), asociado al uid para recuperarlo con la cuenta.
+      initSubscription(s.mode === 'firebase' ? s.uid : null);
       unsub = s.subscribePets(setPets);
     })();
     return () => {
@@ -76,15 +86,15 @@ export default function App() {
   }, []);
 
   // Registro de push (solo app nativa + Firebase; en web no hace nada).
+  // Se espera a que termine el primer intento de GPS: antes se registraba
+  // con la ubicación por defecto (Miraflores) y el dispositivo recibía las
+  // alertas de esa zona en vez de la suya. Sin GPS se registra sin zona:
+  // igual recibe los avistamientos de sus propias mascotas.
+  // Se vuelve a registrar si el GPS llega más tarde (p. ej. tras "Reintentar").
   useEffect(() => {
-    if (store) initPush(store, userLocation);
+    if (store && locationSettled) initPush(store, hasRealLocation ? userLocation : null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [store]);
-
-  // Estado de la suscripción Patitas Plus (RevenueCat o modo prueba).
-  useEffect(() => {
-    initSubscription();
-  }, []);
+  }, [store, locationSettled, hasRealLocation]);
 
   // Barra de estado (solo app nativa): transparente + iconos oscuros, para
   // que el fondo crema del header se vea detrás y todo combine. En web no hace
@@ -146,6 +156,8 @@ export default function App() {
   }
 
   function markLost(id) {
+    // Sin GPS real no se publica: la alerta caería en la ubicación por defecto.
+    if (!hasRealLocation) return;
     // Privacidad: se publica la zona aproximada (~100 m), nunca el punto exacto.
     const zone = approx(userLocation.lat, userLocation.lng);
     hapticAlert();
@@ -156,10 +168,11 @@ export default function App() {
 
   function addSighting(id, { lat, lng, note }) {
     const zone = approx(lat, lng);
-    const reporterName = getProfile().name || 'Un vecino';
+    // Límites alineados con firestore.rules (nota ≤ 280, nombre ≤ 60).
+    const reporterName = (getProfile().name || 'Un vecino').slice(0, 60);
     hapticTap();
     run(
-      () => store.addSighting(id, { ...zone, note, reporterId: uid, reporterName }),
+      () => store.addSighting(id, { ...zone, note: (note ?? '').slice(0, 280), reporterId: uid, reporterName }),
       'Gracias, tu avistamiento ya está en el rastro.',
     );
   }
@@ -199,6 +212,25 @@ export default function App() {
         await store.deletePhoto(current.photoUrl);
       }
     }, `Actualizamos el perfil de ${data.name}.`);
+  }
+
+  // Eliminación de cuenta (requisito de Google Play y App Store): borra en
+  // el servidor mascotas, fotos, dispositivos e identidad; aquí se limpian
+  // los datos locales (perfil, cartilla, recordatorios) y se reinicia la app.
+  async function deleteAccount() {
+    const ok = await run(async () => {
+      await store.deleteAccount();
+      await cancelAllReminders();
+      try {
+        Object.keys(localStorage)
+          .filter((k) => k.startsWith('pp-'))
+          .forEach((k) => localStorage.removeItem(k));
+      } catch {
+        /* sin acceso a localStorage no hay nada local que limpiar */
+      }
+    }, 'Tu cuenta y tus datos fueron eliminados.');
+    if (ok) setTimeout(() => window.location.reload(), 1500);
+    return ok;
   }
 
   async function deletePet(pet) {
@@ -283,6 +315,7 @@ export default function App() {
             onAddPet={addPet}
             onOpenPaywall={() => setShowPaywall(true)}
             onToast={setToast}
+            onDeleteAccount={deleteAccount}
           />
         )}
       </main>
@@ -324,6 +357,9 @@ export default function App() {
       {confirming && (
         <LostConfirmModal
           pet={confirming}
+          hasLocation={hasRealLocation}
+          locating={locating}
+          onRetryLocation={refreshLocation}
           onCancel={() => setConfirmLostId(null)}
           onConfirm={() => markLost(confirming.id)}
         />
